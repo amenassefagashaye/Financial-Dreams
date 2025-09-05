@@ -1,0 +1,97 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Bingo - Play</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body{font-family:sans-serif;background:#0b5;background:#0b5fae;color:#fff;display:flex;flex-direction:column;align-items:center;min-height:100vh;margin:0;padding:20px}
+    .board{display:grid;grid-template-columns:repeat(5,60px);gap:6px;margin:12px}
+    .cell{background:#fff;color:#000;width:60px;height:60px;display:flex;align-items:center;justify-content:center;border-radius:6px;font-weight:bold;user-select:none}
+    .active{background:#d9534f;color:#fff}
+    .header{display:flex;gap:10px;align-items:center}
+    button{padding:8px 12px;border-radius:6px;border:none;cursor:pointer}
+    .notify{background:#ffd;color:#000;padding:8px;border-radius:6px;margin-top:8px}
+  </style>
+</head>
+<body>
+  <h2>Bingo Game</h2>
+  <div class="header">
+    <input id="playerId" placeholder="Your ID (sent by admin)">
+    <input id="playerName" placeholder="Name">
+    <button id="btnJoin">Join</button>
+  </div>
+
+  <div id="info" class="notify" style="display:none"></div>
+
+  <div>
+    <button id="btnStart" disabled>Start watching</button>
+    <button id="btnClaim" disabled>Claim Win</button>
+    <button id="btnWithdraw" disabled>Request Withdraw</button>
+    <button id="btnReport" disabled>Report Problem</button>
+  </div>
+
+  <div id="called" style="margin-top:10px">Called: <span id="calledNumber">-</span></div>
+
+  <div class="board" id="board">
+    <!-- 25 cells will be generated here -->
+  </div>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script>
+const BACKEND_URL = 'https://YOUR_BACKEND_URL'; // replace with your Render backend
+let socket, myId;
+
+const boardEl = document.getElementById('board');
+for(let i=0;i<25;i++){ const d = document.createElement('div'); d.className='cell'; d.textContent = i+1; boardEl.appendChild(d); d.onclick = ()=>d.classList.toggle('active');}
+
+const info=document.getElementById('info');
+document.getElementById('btnJoin').onclick = async ()=>{
+  myId = document.getElementById('playerId').value.trim();
+  const name = document.getElementById('playerName').value.trim() || "Player";
+  if(!myId){alert('Enter ID sent by admin'); return;}
+  // register via REST
+  await fetch(BACKEND_URL + '/api/register', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:myId, name})
+  });
+  startSocket();
+  info.style.display='block'; info.textContent='Connected as ' + myId;
+  document.getElementById('btnClaim').disabled=false;
+  document.getElementById('btnWithdraw').disabled=false;
+  document.getElementById('btnReport').disabled=false;
+};
+
+function startSocket(){
+  socket = io(BACKEND_URL, { transports: ['websocket'], query: {} });
+  socket.on('connect', ()=>console.log('socket connected'));
+  socket.emit('join',{id:myId});
+  socket.on('call_number', data => {
+    document.getElementById('calledNumber').textContent = data.number;
+  });
+  socket.on('game_start', ()=>{ info.textContent='Game started'; });
+  socket.on('game_stop', ()=>{ info.textContent='Game stopped'; });
+  socket.on('win_confirmed', d => { alert('Win confirmed! Reward: ' + d.reward); });
+}
+
+document.getElementById('btnClaim').onclick = ()=>{
+  const details = [...document.querySelectorAll('.cell.active')].map(c=>c.textContent).join(',');
+  socket.emit('claim_win', { id: myId, details });
+  alert('Claim sent to admin');
+};
+
+document.getElementById('btnWithdraw').onclick = ()=>{
+  const amount = prompt('Enter amount to withdraw');
+  if(!amount) return;
+  socket.emit('withdraw_request', { id: myId, amount: Number(amount) });
+  alert('Withdraw request sent');
+};
+
+document.getElementById('btnReport').onclick = ()=>{
+  const msg = prompt('Describe the problem');
+  if(!msg) return;
+  socket.emit('report', { id: myId, message: msg });
+  alert('Report sent');
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Admin</title></head>
+<body>
+<h2>Admin Panel</h2>
+<label>Backend URL: <input id="backend" value="https://YOUR_BACKEND_URL"></label><br>
+<label>ADMIN TOKEN: <input id="token" value="change-me"></label><br>
+
+<button id="start">Start Game</button>
+<button id="stop">Stop Game</button>
+<label>Call number: <input id="num"></label><button id="call">Call</button>
+<label>Confirm win (playerId, reward): <input id="confirmPlayer" placeholder="playerId"><input id="confirmReward" placeholder="reward"><button id="confirm">Confirm</button></label>
+
+<h3>Realtime events</h3>
+<ul id="events"></ul>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script>
+function addEvt(t){const ul=document.getElementById('events');const li=document.createElement('li');li.textContent=t;ul.prepend(li);}
+const get = (path, opts)=> fetch(path, opts).then(r=>r.json());
+
+document.getElementById('start').onclick = ()=> {
+  const url=document.getElementById('backend').value + '/api/admin/start';
+  fetch(url,{method:'POST', headers:{'x-admin-token':document.getElementById('token').value}}).then(()=>addEvt('Game started'));
+};
+document.getElementById('stop').onclick = ()=> {
+  const url=document.getElementById('backend').value + '/api/admin/stop';
+  fetch(url,{method:'POST', headers:{'x-admin-token':document.getElementById('token').value}}).then(()=>addEvt('Game stopped'));
+};
+document.getElementById('call').onclick = ()=> {
+  const num=document.getElementById('num').value;
+  const url=document.getElementById('backend').value + '/api/admin/call';
+  fetch(url,{method:'POST', headers:{'Content-Type':'application/json','x-admin-token':document.getElementById('token').value}, body:JSON.stringify({number:num})}).then(()=>addEvt('Called ' + num));
+};
+document.getElementById('confirm').onclick = ()=>{
+  const pid=document.getElementById('confirmPlayer').value, reward=Number(document.getElementById('confirmReward').value);
+  const url=document.getElementById('backend').value + '/api/admin/confirm-win';
+  fetch(url,{method:'POST', headers:{'Content-Type':'application/json','x-admin-token':document.getElementById('token').value}, body:JSON.stringify({playerId:pid,reward})}).then(()=>addEvt(`Confirmed win ${pid} +${reward}`));
+};
+
+// socket to listen to player events
+const socket = io(document.getElementById('backend').value, { transports:['websocket'], query: { admin: "true" } });
+socket.on('connect', ()=>addEvt('admin socket connected'));
+socket.on('claim_win', d => addEvt('Claim: ' + JSON.stringify(d)));
+socket.on('withdraw_request', d => addEvt('Withdraw: ' + JSON.stringify(d)));
+socket.on('report', d => addEvt('Report: ' + JSON.stringify(d)));
+</script>
+</body>
+</html>
